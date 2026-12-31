@@ -110,6 +110,35 @@ const SURF = {
     const a = s ? [0.86, 0.62, 0.08] : [0.07, 0.07, 0.07];
     return [lerp(a[0], 0.4, wear), lerp(a[1], 0.39, wear), lerp(a[2], 0.37, wear), 0.5 - wear * 0.2 + n * 0.1, 0.65 + wear * 0.25];
   } },
+  snow: { m: 6, n: 2.2, f(u, v) {
+    const n = fbm(u, v, 5, 5, 11), f = noise(u, v, 170, 4), ice = smooth(0.62, 0.7, fbm(u, v, 4, 4, 70));
+    const c = 0.86 + (n - 0.5) * 0.16 + (f - 0.5) * 0.05;
+    return [lerp(c * 0.97, 0.56, ice), lerp(c * 0.99, 0.66, ice), lerp(c * 1.03, 0.74, ice), n * 0.8 * (1 - ice) + f * 0.1, lerp(0.92, 0.22, ice)];
+  } },
+  stone: { m: 3.2, n: 3, f(u, v) {
+    const row = Math.floor(v * 6), x = u * 3 + hash(row, 4, 9) * 0.7 + (row % 2) * 0.5, col = Math.floor(x) % 3;
+    const n = fbm(u, v, 10, 5, 2), wob = (n - 0.5) * 0.07;
+    const e = Math.min(smooth(0, 0.06, (x % 1) + wob) * smooth(0, 0.06, 1 - (x % 1) + wob), smooth(0, 0.1, ((v * 6) % 1) + wob) * smooth(0, 0.1, 1 - ((v * 6) % 1) + wob));
+    const id = hash(col, row, 31), moss = smooth(0.5, 0.64, fbm(u, v, 5, 4, 90) + (1 - e) * 0.16);
+    const c = (0.44 + id * 0.15 + (n - 0.5) * 0.34) * (0.42 + 0.58 * e);
+    return [lerp(c, c * 0.62, moss * 0.85), lerp(c * 0.97, c * 0.76, moss * 0.85), lerp(c * 0.88, c * 0.42, moss * 0.85), e * 0.75 + n * 0.3 + moss * 0.08, 0.93];
+  } },
+  dirt: { m: 6, n: 2.6, f(u, v) {
+    const n = fbm(u, v, 6, 5, 3), f = noise(u, v, 150, 8), g = smooth(0.47, 0.6, fbm(u, v, 5, 4, 60)), leaf = smooth(0.8, 0.86, noise(u, v, 46, 14));
+    const c = 0.34 + (n - 0.5) * 0.3 + (f - 0.5) * 0.12, b = 0.3 + (f - 0.5) * 0.22 + (n - 0.5) * 0.2;
+    return [lerp(lerp(c, b * 0.72, g), 0.5, leaf * 0.7), lerp(lerp(c * 0.78, b * 0.98, g), 0.36, leaf * 0.7), lerp(lerp(c * 0.54, b * 0.36, g), 0.14, leaf * 0.7), n * 0.6 + f * 0.25 + g * 0.18 + leaf * 0.15, 0.96];
+  } },
+  subway: { m: 1.8, n: 2.2, f(u, v) {
+    const row = Math.floor(v * 12), x = u * 6 + (row % 2) * 0.5, id = hash(Math.floor(x) % 6, row, 5);
+    const e = Math.min(edge(x % 1, 0.035), edge((v * 12) % 1, 0.07)), grime = smooth(0.52, 0.75, fbm(u, v, 4, 4, 23));
+    const c = (0.84 + (id - 0.5) * 0.09) * (1 - grime * 0.3);
+    return [lerp(0.34, c, e), lerp(0.33, c * 0.985, e), lerp(0.3, c * 0.93, e), e * 0.8 + id * 0.08, lerp(0.95, 0.2 + grime * 0.4, e)];
+  } },
+  granite: { m: 3.6, n: 1.2, f(u, v) {
+    const s = noise(u, v, 220, 3), t = noise(u, v, 128, 9), n = fbm(u, v, 4, 4, 5), x = (u * 3) % 1, y = (v * 3) % 1, e = Math.min(edge(x, 0.012), edge(y, 0.012));
+    const c = (0.4 + (s - 0.5) * 0.24 + (t - 0.5) * 0.14 + (n - 0.5) * 0.14 + (hash(Math.floor(u * 3), Math.floor(v * 3), 7) - 0.5) * 0.06) * (0.6 + 0.4 * e);
+    return [c, c * 0.985, c * 0.96, e * 0.4, 0.34 + n * 0.32];
+  } },
   sandbag: { m: 1.6, n: 5, f(u, v) {
     const row = Math.floor(v * 6), x = u * 3 + (row % 2) * 0.5, fx = x % 1, fy = (v * 6) % 1;
     const h = Math.pow(Math.sin(fx * Math.PI), 0.35) * Math.pow(Math.sin(fy * Math.PI), 0.5);

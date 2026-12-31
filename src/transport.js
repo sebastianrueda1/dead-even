@@ -2,7 +2,8 @@
 // two browsers; match data then travels directly (or through its relay on strict networks).
 const LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
 const SRI = 'sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR';
-const PREFIX = 'dead-even-v1-';
+// raise the version whenever network messages change, so old and new copies never mix
+const PREFIX = 'dead-even-v2-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // nothing that reads like something else
 
 // Pretend network for testing: ?debug&lag=80&jitter=20&loss=3

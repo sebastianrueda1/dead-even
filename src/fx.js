@@ -5,7 +5,7 @@ import { makeGear, MAT } from './guns.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const tmp = V(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), ONE = V(1, 1, 1), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
-const DUST = { brick: [0.5, 0.33, 0.26], crate: [0.55, 0.42, 0.28], wood: [0.55, 0.42, 0.28], corr: [0.4, 0.4, 0.4], metal: [0.4, 0.4, 0.4], hazard: [0.4, 0.4, 0.4], asphalt: [0.25, 0.25, 0.26], sandbag: [0.62, 0.54, 0.38], plaster: [0.8, 0.72, 0.62], tile: [0.62, 0.52, 0.42], concrete: [0.6, 0.59, 0.56] };
+const DUST = { snow: [0.9, 0.93, 0.97], stone: [0.42, 0.42, 0.36], dirt: [0.34, 0.27, 0.19], subway: [0.75, 0.74, 0.7], granite: [0.5, 0.5, 0.49], brick: [0.5, 0.33, 0.26], crate: [0.55, 0.42, 0.28], wood: [0.55, 0.42, 0.28], corr: [0.4, 0.4, 0.4], metal: [0.4, 0.4, 0.4], hazard: [0.4, 0.4, 0.4], asphalt: [0.25, 0.25, 0.26], sandbag: [0.62, 0.54, 0.38], plaster: [0.8, 0.72, 0.62], tile: [0.62, 0.52, 0.42], concrete: [0.6, 0.59, 0.56] };
 
 class Particles {
   constructor(scene, n, additive) {
@@ -245,6 +245,13 @@ export class FX {
   hideFlag() { this.flagG.visible = false; }
 
   update(dt, camera, height) {
+    // dust kicked up by sliding soldiers
+    this.dustT = (this.dustT || 0) + dt;
+    if (this.dustT > 0.03) {
+      this.dustT = 0;
+      for (const a of G.actors) if (a.alive && a.slideT > 0 && a.grounded)
+        this.smoke.add({ p: [a.pos.x + rand(-0.2, 0.2), a.pos.y + 0.06, a.pos.z + rand(-0.2, 0.2)], v: [a.vel.x * 0.25 + rand(-0.5, 0.5), rand(0.2, 0.7), a.vel.z * 0.25 + rand(-0.5, 0.5)], life: rand(0.4, 0.9), s0: 0.12, s1: rand(0.5, 0.9), c: G.map.def.dust || [0.5, 0.48, 0.44], a: 0.3, drag: 3, g: -0.1 });
+    }
     const k = (height * camera.projectionMatrix.elements[5]) / 2;
     this.smoke.mat.uniforms.k.value = this.fire.mat.uniforms.k.value = k;
     this.smoke.update(dt); this.fire.update(dt);

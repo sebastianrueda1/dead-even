@@ -5,12 +5,14 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { G, DEG, clamp, damp, lerp, smooth, rand } from './g.js';
 import { makeGun, makeGear } from './guns.js';
 import { camoTexture } from './textures.js';
+import { sculptMaterial } from './sculpt.js';
+import { bootMesh } from './body.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 
 // Gloved hand with curled fingers. Local frame: palm centre at origin, knuckles towards -x (right hand).
-function handGeo(mir) {
+export function handGeo(mir) {
   const parts = [], rb = (w, h, d, x, y, z, rx = 0, rz = 0) => {
     let g = new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.4);
     if (g.index) g = g.toNonIndexed();
@@ -66,10 +68,10 @@ export class View {
     this.scene.add(this.key, this.hemi, this.flashL);
     this.holder = new THREE.Group();
     this.scene.add(this.holder);
-    const mats = {
+    const mats = (this.mats = {
       glove: new THREE.MeshStandardMaterial({ color: '#23272a', roughness: 0.82 }),
       sleeve: new THREE.MeshStandardMaterial({ map: camoTexture('#5d6b74', '#3f4b55', '#7c8a90'), color: '#8d979c', roughness: 0.95 }),
-    };
+    });
     this.R = new Arm(1, this.holder, mats);
     this.Lf = new Arm(-1, this.holder, mats);
     this.guns = {};
@@ -156,6 +158,7 @@ export class View {
     if (!a.alive) {
       this.firstPerson = false;
       this.holder.visible = this.flash.visible = false;
+      if (this.leg) this.leg.visible = false;
       this.spectate += dt;
       const mate = G.actors.find((q) => q.team === a.team && q !== a && q.alive);
       let tx, ty, tz, yaw, pitch, dist;
@@ -191,7 +194,7 @@ export class View {
     for (const k in this.off) this.off[k] = damp(this.off[k], 0, 14, dt);
     cam.position.set(a.pos.x + this.off.x, a.eyeY + this.off.y + a.stepOff - a.landDip + Math.abs(Math.sin(ph)) * 0.028 * bob, a.pos.z + this.off.z);
     cam.rotation.set(a.pitch + this.punchP + Math.sin(st) * sk - a.landDip * 0.25, a.yaw + Math.sin(st * 1.3) * sk, this.roll + this.punchR + Math.sin(st * 0.8) * sk, 'YXZ');
-    this.zoomed = damp(this.zoomed || 1, lerp(1, d.zoom, ads) * lerp(1, 0.94, a.sprintT * (a.sprinting ? 1 : 0)), 30, dt);
+    this.zoomed = damp(this.zoomed || 1, lerp(1, d.zoom, ads) * lerp(1, 0.94 - 0.05 * a.tacT, a.sprintT * (a.sprinting ? 1 : 0)), 30, dt);
     this.setFov(hfov, this.zoomed);
 
     // ---- gun
@@ -229,7 +232,9 @@ export class View {
     py += Math.sin(br) * 0.0016 * (1 - ads * 0.93); px += Math.cos(br * 0.6) * 0.0012 * (1 - ads * 0.93);
 
     // sprint carry
-    const spr = smooth(0, 1, a.sprintT) * (1 - ads);
+    const all = smooth(0, 1, a.sprintT) * (1 - ads), tac = all * smooth(0, 1, a.tacT), spr = all - tac;
+    // tactical run: gun swung upright next to the shoulder
+    if (tac > 0.001) { px += tac * (pis ? 0.02 : -0.03); py -= tac * (pis ? 0.09 : 0.13); pz += tac * 0.06; rx += tac * 1.12; ry += tac * 0.18; rz += tac * 0.16; px += Math.sin(ph) * 0.03 * bob * tac; py += Math.abs(Math.cos(ph)) * 0.024 * bob * tac; }
     if (pis) { py -= spr * 0.05; rx += spr * 0.5; rz += spr * 0.12; pz += spr * 0.06; }
     else { px += spr * -0.015; py -= spr * 0.035; pz += spr * 0.05; ry += spr * 0.72; rx -= spr * 0.24; rz += spr * 0.22; }
     px += Math.sin(ph) * 0.026 * bob * spr; py += Math.cos(ph * 2) * 0.01 * bob * spr;
@@ -333,6 +338,8 @@ export class View {
     }
     this.Lf.pose(lh, V(-0.2, -0.44, 0.02), lt);
 
+    this.slideLeg(a, dt);
+
     // ---- lighting: dim the gun when the player stands in shadow
     const lit = G.world.ray(cam.position.x, cam.position.y, cam.position.z, this.sunDir.x, this.sunDir.y, this.sunDir.z, 60, 'see') ? 0.12 : 1;
     this.shade = damp(this.shade, lit, 9, dt);
@@ -347,6 +354,29 @@ export class View {
     this.flash.scale.multiplyScalar(this.flash.visible ? 1 - ads * 0.03 : 1);
     this.flashL.position.copy(this.flash.position); this.flashL.position.z += 0.1; this.flashL.position.y += 0.06;
     this.flashL.intensity = this.flT > 0 ? 1.3 : 0;
+  }
+
+  // Your own leg stretched out in front while sliding
+  slideLeg(a, dt) {
+    this.lg = damp(this.lg || 0, a.slideT > 0 ? 1 : 0, 14, dt);
+    if (this.lg < 0.02) { if (this.leg) this.leg.visible = false; return; }
+    if (!this.leg) {
+      this.leg = new THREE.Group();
+      const limb = (r0, r1, p, q) => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, p.distanceTo(q), 18), this.mats.sleeve);
+        m.position.copy(p).add(q).multiplyScalar(0.5);
+        m.quaternion.setFromUnitVectors(UP, V().subVectors(q, p).normalize());
+        this.leg.add(m);
+      };
+      const boot = (x, y, z, rx) => { const m = new THREE.Mesh(bootMesh(0), (this.mats.boot ||= sculptMaterial())); m.position.set(x, y, z); m.rotation.x = rx; this.leg.add(m); };
+      limb(0.085, 0.066, V(0.13, -0.6, -0.15), V(0.16, -0.47, -0.62)); limb(0.066, 0.054, V(0.16, -0.47, -0.6), V(0.14, -0.5, -1.0)); boot(0.14, -0.5, -1.03, 1.15);
+      limb(0.085, 0.066, V(-0.12, -0.62, -0.15), V(-0.17, -0.42, -0.52)); limb(0.066, 0.054, V(-0.17, -0.42, -0.5), V(-0.15, -0.72, -0.72));
+      this.scene.add(this.leg);
+    }
+    this.leg.visible = true;
+    // stays level with the ground and points along the slide, wherever you look
+    this.leg.rotation.set(-a.pitch, Math.atan2(-a.vel.x, -a.vel.z) - a.yaw, 0, 'XYZ');
+    this.leg.position.set(-0.17, 0.13 + (this.lg - 1) * 0.5, -0.05);
   }
 
   vert(id) { return id === 'kestrel' || id === 'hornet'; }

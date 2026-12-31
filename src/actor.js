@@ -5,7 +5,8 @@ import { sweep, rayCapsule, RADIUS } from './physics.js';
 import { WEAPONS } from './weapons.js';
 
 const GRAVITY = 19, JUMP = 6.1;
-const WALK = 4.5, SPRINT = 6.5, TAC = 7.6, CROUCH = 2.5, PRONE = 1.2, SLIDE = 9.6, DIVE = 7.4;
+const WALK = 4.5, SPRINT = 6.4, TAC = 8, CROUCH = 2.5, PRONE = 1.2, SLIDE = 9.4, TAC_SLIDE = 10.8, DIVE = 7.4;
+export const TAC_TIME = 3.5, TAC_MIN = 1; // seconds of tactical run, and how much is needed to start one
 const HEIGHT = { stand: 1.8, crouch: 1.25, slide: 0.95, prone: 0.6 };
 
 // Joint heights/offsets in body space (y up, -z forward). Hitboxes and the visible rig both use these.
@@ -29,7 +30,7 @@ export class Actor {
   }
 
   clearInput() {
-    Object.assign(this.input, { fwd: 0, side: 0, sprint: false, jump: false, crouch: false, dive: false, stand: false, fire: false, ads: false, reload: false, melee: false, swap: -1, lethal: false, tactical: false });
+    Object.assign(this.input, { fwd: 0, side: 0, sprint: false, tac: false, jump: false, crouch: false, dive: false, stand: false, fire: false, ads: false, reload: false, melee: false, swap: -1, lethal: false, tactical: false });
   }
 
   reset(x, y, z, yaw) {
@@ -37,7 +38,7 @@ export class Actor {
     Object.assign(this.vel, { x: 0, y: 0, z: 0 });
     Object.assign(this, {
       yaw, pitch: 0, health: 100, alive: true, grounded: true, stance: 'stand', height: 1.8, eye: 1.66,
-      slideT: 0, diveT: 0, mantle: null, sprinting: false, tac: 3, sprintT: 0, stepOff: 0, landDip: 0, airT: 0,
+      slideT: 0, diveT: 0, mantle: null, sprinting: false, tac: TAC_TIME, tacOn: false, tacT: 0, slideBuf: 0, sprintT: 0, stepOff: 0, landDip: 0, airT: 0,
       adsT: 0, bloom: 0, cool: 0, reloadT: 0, swapT: 0, swapTo: -1, meleeT: 0, burst: 0, throwing: null,
       latch: false, semiBuf: 0, kickP: 0, kickY: 0, recover: 0, shotT: -9, shotN: 0, cycleT: 0, cur: 0,
       flash: 0, stimT: 0, stepD: 0, phase: 0, hurtT: -9, deathT: 0, jumpHeld: false, slideCd: 0, noiseT: -9,
@@ -103,7 +104,7 @@ export class Actor {
         this.grounded = true;
         const sp = Math.hypot(m.x1 - m.x0, m.z1 - m.z0) || 1;
         v.x = ((m.x1 - m.x0) / sp) * 3; v.z = ((m.z1 - m.z0) / sp) * 3; v.y = 0;
-        if (!this.canFit(HEIGHT.stand)) this.stance = 'crouch';
+        if (!this.canFit(HEIGHT.stand)) { this.stance = 'crouch'; this.height = HEIGHT.crouch; }
       }
       this.poseBlend(dt);
       return;
@@ -121,9 +122,12 @@ export class Actor {
     const down = this.stance !== 'stand';
     if (!frozen) {
       if (i.crouch) {
-        if (this.sprinting && this.grounded && this.slideCd <= 0) this.startSlide(wx, wz);
+        // pressed mid-air or too early: slide as soon as it's possible
+        if (this.sprinting) this.slideBuf = 0.35;
         else if (this.slideT <= 0 && !this.diveT) this.setStance(this.stance === 'crouch' ? 'stand' : 'crouch');
       }
+      this.slideBuf -= dt;
+      if (this.slideBuf > 0 && this.sprinting && this.grounded && this.slideCd <= 0) this.startSlide(wx, wz);
       if (i.dive && !this.diveT) {
         if (moving && this.grounded && this.stance !== 'prone' && (this.sprinting || this.slideT > 0)) {
           v.x = wx * DIVE; v.z = wz * DIVE; v.y = 3.1;
@@ -138,9 +142,11 @@ export class Actor {
     const wantSprint = i.sprint && moving && !frozen && !i.fire && !i.ads && !this.throwing && this.meleeT <= 0 && this.slideT <= 0 && !this.diveT;
     if (wantSprint && this.stance !== 'stand') this.setStance('stand');
     this.sprinting = wantSprint && this.stance === 'stand';
-    this.tac = clamp(this.tac + (this.sprinting ? -dt : dt * 0.6), 0, 3);
+    this.tacOn = this.sprinting && i.tac && (this.tacOn ? this.tac > 0 : this.tac >= TAC_MIN);
+    this.tac = clamp(this.tac + (this.tacOn ? -dt : dt * 0.7), 0, TAC_TIME);
+    this.tacT = clamp(this.tacT + (this.tacOn ? dt : -dt) / 0.2, 0, 1);
     const d = this.wep?.def;
-    this.sprintT = clamp(this.sprintT + (this.sprinting ? dt / 0.18 : -dt / (d?.sprintOut || 0.15)), 0, 1);
+    this.sprintT = clamp(this.sprintT + (this.sprinting ? dt / 0.18 : -dt / ((d?.sprintOut || 0.15) * (1 + this.tacT * 0.5))), 0, 1);
 
     // jump / mantle
     const tap = i.jump && !this.jumpHeld;
@@ -176,7 +182,7 @@ export class Actor {
         if (this.speed() < 1.6) this.diveT = 0;
       }
     } else {
-      let sp = this.stance === 'prone' ? PRONE : this.stance === 'crouch' ? CROUCH : this.sprinting ? (this.tac > 0.05 ? TAC : SPRINT) : WALK;
+      let sp = this.stance === 'prone' ? PRONE : this.stance === 'crouch' ? CROUCH : this.sprinting ? (this.tacOn ? TAC : SPRINT) : WALK;
       if (d) sp *= d.move * (this.stance === 'stand' ? lerp(1, d.adsMove, this.adsT) : lerp(1, 0.8, this.adsT));
       if (this.reloadT > 0 && !this.sprinting) sp *= 0.95;
       const k = this.grounded ? (moving ? 13 : 16) : 2.2;
@@ -228,9 +234,10 @@ export class Actor {
   }
 
   startSlide(wx, wz) {
-    const l = Math.hypot(wx, wz) || 1;
-    this.slideT = 0.72;
-    this.vel.x = (wx / l) * SLIDE; this.vel.z = (wz / l) * SLIDE;
+    const l = Math.hypot(wx, wz) || 1, sp = this.tacOn ? TAC_SLIDE : SLIDE;
+    this.slideT = 0.75;
+    this.slideBuf = 0;
+    this.vel.x = (wx / l) * sp; this.vel.z = (wz / l) * sp;
     this.stance = 'crouch';
     this.sprinting = false;
     this.noiseT = G.time;

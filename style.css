@@ -68,6 +68,9 @@ small { font-size: 12px; letter-spacing: .06em; color: var(--dim); }
 #hp .bar i { position: absolute; inset: 0; background: var(--bone); transform-origin: left; z-index: 1; }
 #hp .bar i.lag { background: var(--enemy); z-index: 0; }
 #hp.low b { color: var(--enemy); } #hp.low .bar i:not(.lag) { background: var(--enemy); }
+#run { left: 34px; bottom: 142px; width: 250px; font-size: 14px; opacity: 0; transition: opacity .25s; }
+#run i { display: block; height: 3px; margin-top: 4px; background: var(--bone); transform-origin: left; }
+#run.on { color: var(--hot); } #run.on i { background: var(--hot); } #run.wait i { background: var(--dim); }
 #gun { right: 34px; bottom: 30px; text-align: right; display: grid; justify-items: end; gap: 4px; }
 #gun img { height: 46px; opacity: .92; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
 #gun .ammo { line-height: .9; }
@@ -123,12 +126,14 @@ h3 { font-size: 15px; font-weight: 400; color: var(--dim); margin: 16px 0 7px; }
 .opts button { flex: 1; padding: 11px 6px; border: 0; background: rgba(233, 228, 214, .12); cursor: pointer; font-size: 17px; }
 .opts button:hover { background: rgba(233, 228, 214, .24); }
 .opts button[aria-checked="true"] { background: var(--bone); color: var(--ink); }
+.opts.maps { display: grid; grid-template-columns: repeat(3, 1fr); }
 .blurb { font-size: 15px; color: var(--dim); min-height: 2.8em; margin-top: 9px; line-height: 1.4; }
 .go { width: 100%; margin-top: 22px; padding: 17px; border: 0; background: var(--hot); color: var(--ink); font-size: 25px; font-weight: 700; cursor: pointer; }
 .go:hover { background: #ffd56e; } .go:disabled { background: rgba(233, 228, 214, .2); color: var(--dim); cursor: default; }
 .row { display: flex; gap: 2px; margin-top: 2px; }
 .row button { flex: 1; padding: 12px; border: 0; background: rgba(233, 228, 214, .12); cursor: pointer; font-size: 16px; }
 .row button:hover { background: rgba(233, 228, 214, .24); }
+.row button:disabled { color: var(--dim); cursor: default; }
 .row button.main { background: var(--hot); color: var(--ink); font-weight: 700; }
 :focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
 .sheet { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10, 13, 15, .66); }

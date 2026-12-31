@@ -97,6 +97,7 @@ export function sweep(w, a, dt) {
   const h = a.height;
 
   for (const ax of ['x', 'z']) {
+    const was = p[ax];
     p[ax] += v[ax] * dt;
     for (let n = 0; n < 4; n++) {
       const b = w.overlap(p.x - RADIUS, p.y + 0.01, p.z - RADIUS, p.x + RADIUS, p.y + h - 0.01, p.z + RADIUS);
@@ -108,7 +109,10 @@ export function sweep(w, a, dt) {
         continue;
       }
       const lo = ax === 'x' ? b.x0 : b.z0, hi = ax === 'x' ? b.x1 : b.z1;
-      p[ax] = p[ax] < (lo + hi) / 2 ? lo - RADIUS - 1e-4 : hi + RADIUS + 1e-4;
+      // back out the side we came from; if we were already inside, just don't move
+      if (was + RADIUS <= lo + 0.05) p[ax] = lo - RADIUS - 1e-4;
+      else if (was - RADIUS >= hi - 0.05) p[ax] = hi + RADIUS + 1e-4;
+      else p[ax] = was;
       v[ax] = 0;
     }
   }

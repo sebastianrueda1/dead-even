@@ -45,12 +45,14 @@ export class Nav {
         for (let k = 1; k <= 3; k++) {
           const t = this.cell(n.i + di * k, n.j + dj * k).find((q) => {
             const dy = q.y - n.y;
+            // a step whose edge falls between two grid cells
+            if (Math.abs(dy) <= 0.5) return k === 2 && [0.25, 0.5, 0.75].every((f) => this.w.free(n.x + (q.x - n.x) * f, Math.max(n.y, q.y), n.z + (q.z - n.z) * f, 1.2, 0.2));
             if (dy > 0.5 && dy <= MAX_CLIMB) return this.w.free(n.x, q.y, n.z, 1.2, R) && this.w.free((n.x + q.x) / 2, q.y, (n.z + q.z) / 2, 1.2, 0.2);
             if (dy < -0.5 && dy >= -MAX_DROP) return this.w.free((n.x + q.x) / 2, n.y, (n.z + q.z) / 2, 1.2, 0.2);
             return false;
           });
           if (t) {
-            n.links.push([t, C * k + (t.y > n.y ? 3.5 : 0.8), t.y > n.y]);
+            n.links.push([t, C * k + (Math.abs(t.y - n.y) <= 0.5 ? 0 : t.y > n.y ? 3.5 : 0.8), t.y > n.y + 0.5]);
             break;
           }
         }

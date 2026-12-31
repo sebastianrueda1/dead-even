@@ -124,7 +124,7 @@ function rifle(o) {
   // magazine
   const mz = o.magZ ?? -0.095;
   if (o.magKind === 'curved')
-    for (let i = 0; i < 6; i++) k.box(0.025, 0.036, 0.06, 0, -0.008 - i * 0.029, mz - i * i * 0.0036, o.magMat || 'dark', { rx: i * 0.09, to: 'mag' });
+    for (let i = 0; i < 6; i++) k.box(0.025, 0.044, 0.06, 0, -0.008 - i * 0.029, mz - i * i * 0.0021, o.magMat || 'dark', { rx: i * 0.09, to: 'mag' });
   else if (o.magKind === 'box')
     k.box(0.078, 0.105, 0.11, -0.012, -0.048, mz, o.magMat || 'green', { to: 'mag' }).box(0.084, 0.012, 0.116, -0.012, 0.002, mz, 'dark', { to: 'mag' });
   else
@@ -143,7 +143,7 @@ function rifle(o) {
   k.rail(0.07, o.railTo ?? zF - hl * 0.8, 0.098);
   if (o.optic === 'iron') irons(k, 0.104, o.rearZ ?? 0.02, zH + 0.02, 0.03);
   else addOptic(k, o.optic, 0.108, o.opticZ ?? -0.03);
-  Object.assign(k.info, { muzzle: [0, 0.069, zH - o.barrel - 0.05], grip: [0, -0.035, 0.032], fore: [0, o.vert ? 0.0 : 0.035, o.foreZ ?? zF - hl * 0.55], magPos: [0, -0.07, mz], len: 0.3 - zH + o.barrel });
+  Object.assign(k.info, { vert: !!o.vert, muzzle: [0, 0.069, zH - o.barrel - 0.05], grip: [0, -0.035, 0.032], fore: [0, o.vert ? 0.0 : 0.035, o.foreZ ?? zF - hl * 0.55], magPos: [0, -0.07, mz], len: 0.3 - zH + o.barrel });
   return k.done();
 }
 

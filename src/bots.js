@@ -334,6 +334,7 @@ export class Brain {
     i.sprint = calm && !this.target && !i.ads && a.reloadT <= 0.2 && this.path.length - this.pi > 1;
     if (this.goalKind === 'cover' && a.health < 100) i.sprint = !this.target || !i.fire;
     if (a.sprinting && a.slideCd <= 0 && a.slideT <= 0 && this.target === null && Math.random() < dt * this.s.slide * 0.5 && d > 2) i.crouch = true;
+    i.tac = i.sprint;
     // unstick
     if (a.speed() < 0.5) this.stuck += dt;
     else this.stuck = Math.max(0, this.stuck - dt * 2);

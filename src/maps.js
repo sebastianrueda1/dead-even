@@ -14,6 +14,9 @@ class Builder {
     this.boxes = [];
     this.barrels = [];
     this.lamps = [];
+    this.strips = [];
+    this.trees = [];
+    this.ferns = [];
   }
   // x,z = centre, y = bottom, then size
   b(x, y, z, w, h, d, mat, o = {}) {
@@ -51,6 +54,12 @@ class Builder {
       this.barrels.push({ x: x * k, y, z: z * k, tint });
     }
   }
+  // glowing panel, no collision
+  strip(x, y, z, w, h, d, color, power) { this.strips.push({ x, y, z, w, h, d, color, power }); }
+  // bare light source
+  light(x, y, z, color, power) { for (const k of [1, -1]) this.lamps.push({ x: x * k, y: y + 0.4, z: z * k, color, power, bare: true }); }
+  tree(x, z, s) { for (const k of [1, -1]) { this.b(x * k, 0, z * k, 0.6 * s, 4, 0.6 * s, null, { hidden: true, nostand: true }); this.trees.push({ x: x * k, z: z * k, s }); } }
+  fern(x, z) { this.ferns.push([x, z], [-x, -z]); }
   perimeter(mat, h, o = {}) {
     const X = HALF_X, Z = HALF_Z, t = 0.6;
     this.b(0, 0, -Z - t / 2, X * 2 + t * 2, h, t, mat, { nostand: true, ...o });
@@ -221,6 +230,153 @@ export const MAPS = {
       m.barrel(-6.95, 9.3, '#a06a3c');
     },
   },
+
+  whiteout: {
+    name: 'Whiteout',
+    blurb: 'Snowbound research post. Fight between the two huts, or climb onto their roofs.',
+    sky: { top: '#8fa3b5', horizon: '#d9e2e8', ground: '#c9d2d8', sun: '#ffffff', clouds: 0.95 },
+    sun: { dir: [0.55, 0.62, 0.45], color: '#f3f4ff', power: 2.5 },
+    hemi: ['#dfe9f3', '#aeb9c4', 1.75],
+    fog: ['#cfd9e0', 26, 120], exposure: 0.82, backdrop: 'snow', dust: [0.88, 0.91, 0.95], snowfall: true,
+    build(m) {
+      m.b(0, -1, 0, 42, 1, 24, 'snow');
+      m.perimeter('corr', 4.2, { tint: '#8fa0ab' });
+      for (const z of [-11.3, 11.3]) m.decor(0, 4.2, z, 41.4, 0.22, 0.9, 'snow');
+      for (const x of [-20.3, 20.3]) m.decor(x, 4.2, 0, 0.9, 0.22, 22, 'snow');
+      m.sdecor(0, 0, -10.75, 40, 0.35, 0.5, 'snow'); // drifts against the fence
+      // two huts leave a dog-leg alley with the flag in it
+      const hut = { tint: '#c4452f' }, trim = { tint: '#e8edf0' };
+      m.s(-3.4, 0, -3.5, 7.4, 2.7, 3.2, 'corr', hut);
+      m.sdecor(-3.4, 2.7, -3.5, 7.7, 0.1, 3.5, 'metal', trim);
+      m.sdecor(-3.4, 2.79, -3.5, 7.5, 0.12, 3.3, 'snow');
+      m.sdecor(-3.4, 0, -3.5, 7.5, 0.3, 3.3, 'metal', { tint: '#59636a' });
+      for (const x of [-5.6, -1.4]) { m.sdecor(x, 1.25, -1.88, 1.0, 0.75, 0.06, 'metal', { tint: '#1d2a33' }); m.sdecor(x, 1.2, -1.86, 1.15, 0.07, 0.08, 'metal', trim); }
+      m.s(-5.4, 2.7, -3.9, 1.3, 1.0, 1.1, 'metal', { tint: '#aab6bd' }); // roof cover
+      m.s(-0.9, 2.7, -3.0, 0.5, 0.95, 1.7, 'metal', { tint: '#aab6bd' });
+      m.crate(-7.95, -3.2, 1.35);
+      m.s(-3.9, 0, 0.55, 0.6, 2.2, 1.9, 'metal', { tint: '#d8a53a' }); // generator breaks the alley
+      // spawn wall and yard
+      m.s(-13.6, 0, 0, 0.6, 2.9, 7.2, 'corr', { tint: '#5f7888' });
+      m.sdecor(-13.6, 2.9, 0, 0.8, 0.14, 7.4, 'snow');
+      m.s(-9.6, 0, -8.6, 1.9, 2.5, 4.4, 'metal', { tint: '#4f7f96' }); // fuel tank
+      m.sdecor(-9.6, 2.5, -8.6, 1.95, 0.14, 4.5, 'snow');
+      m.s(-9.4, 0, 5.4, 0.6, 2.4, 3.4, 'corr', { tint: '#5f7888' });
+      m.sdecor(-9.4, 2.4, 5.4, 0.8, 0.12, 3.6, 'snow');
+      m.s(1.4, 0, -8.0, 0.8, 2.3, 3.0, 'concrete', { tint: '#c9d3da' });
+      m.sdecor(1.4, 2.3, -8.0, 0.9, 0.16, 3.1, 'snow');
+      m.s(5.6, 0, -7.0, 2.6, 1.1, 0.8, 'sandbag', { tint: '#e9eef2' });
+      m.s(-11.2, 0, 1.6, 0.7, 1.1, 2.4, 'sandbag', { tint: '#e9eef2' });
+      m.crate(-5.2, 8.6, 1.15);
+      m.crate(-4.0, 8.9, 1.1);
+      m.crate(-16.4, -7.4, 1.2);
+      m.barrel(-17.6, 8.9, '#c4452f'); m.barrel(-16.9, 9.4, '#4f7f96'); m.barrel(-11.6, -5.4, '#c4452f');
+      m.lamp(-12.2, 10.3, 4.6, '#ffe2b0', 24);
+      m.b(-19.2, 0, -10.2, 0.16, 7.5, 0.16, 'metal', { tint: '#c4452f', nostand: true }); // radio mast
+      m.b(19.2, 0, 10.2, 0.16, 7.5, 0.16, 'metal', { tint: '#c4452f', nostand: true });
+      for (const [x, z] of [[-19.2, -10.2], [19.2, 10.2]]) for (let y = 1; y < 7.5; y += 1) m.decor(x, y, z, 0.5, 0.05, 0.5, 'metal', { tint: '#e8edf0' });
+    },
+  },
+
+  metro: {
+    name: 'Metro',
+    blurb: 'Closed underground station. Push the platforms, or cut straight through the trains.',
+    sky: { top: '#a3adb1', horizon: '#8f9694', ground: '#5d5a54', sun: '#30353a', clouds: 0 }, // never seen, only lights the station
+    sun: { dir: [0.2, 0.95, 0.15], color: '#cfe0ea', power: 0.6 },
+    hemi: ['#c8d3d6', '#6f6a60', 1.15],
+    fog: ['#1b2022', 30, 90], exposure: 1.12, backdrop: 'none', indoor: true, dust: [0.5, 0.5, 0.48],
+    build(m) {
+      m.b(0, -1, 0, 42, 1, 24, 'asphalt');
+      m.perimeter('subway', 5);
+      m.b(0, 5, 0, 42, 0.5, 24, 'concrete', { nostand: true, tint: '#8a8d8c' });
+      m.sdecor(0, 1.9, -10.96, 40, 0.42, 0.1, 'metal', { tint: '#1f6f5c' }); // colour band
+      // platforms and the way up from the concourse
+      m.s(0, 0, -6.4, 29, 0.96, 9.2, 'granite');
+      m.sdecor(0, 0.9, -1.98, 29, 0.075, 0.42, 'hazard');
+      for (const z of [-7.6, -3.6]) for (const k of [1, -1]) {
+        m.b(-14.7 * k, 0, z * k, 0.4, 0.64, 2.8, 'granite'); m.b(-15.1 * k, 0, z * k, 0.4, 0.32, 2.8, 'granite');
+        m.b(-14.7 * k, 0, -z * k, 0.4, 0.64, 2.8, 'granite'); m.b(-15.1 * k, 0, -z * k, 0.4, 0.32, 2.8, 'granite');
+      }
+      // rails
+      for (const z of [-0.75, 0.75]) m.decor(0, 0, z, 29, 0.13, 0.09, 'metal', { tint: '#8d9296' });
+      for (let x = -14; x <= 14; x += 0.8) m.decor(x, 0, 0, 0.24, 0.05, 2.5, 'wood', { tint: '#6f6458' });
+      // two hollow train cars with open doors
+      const body = { tint: '#c9d2d3' }, band = { tint: '#1f6f5c' };
+      for (const k of [1, -1]) {
+        const T = (x, y, z, w, h, d, mat, o) => m.b(x * k, y, z * k, w, h, d, mat, o), D = (x, y, z, w, h, d, mat, o) => m.decor(x * k, y, z * k, w, h, d, mat, o);
+        T(-8, 0.2, 0, 11, 0.76, 3.1, 'metal', { tint: '#4c5356' });
+        T(-8, 3.25, 0, 11, 0.3, 3.2, 'metal', body);
+        T(-13.42, 0.96, 0, 0.16, 2.3, 3.1, 'metal', body); // outer end is closed
+        T(-2.58, 0.96, -1.05, 0.16, 2.3, 1.0, 'metal', body); T(-2.58, 0.96, 1.05, 0.16, 2.3, 1.0, 'metal', body);
+        for (const z of [-1.47, 1.47]) {
+          for (const [x, w] of [[-12.3, 2.1], [-8, 3.3], [-3.7, 2.1]]) {
+            T(x, 0.96, z, w, 1.02, 0.14, 'metal', body); D(x, 1.5, z * 1.012, w, 0.2, 0.14, 'metal', band);
+            T(x, 2.75, z, w, 0.5, 0.14, 'metal', body);
+            for (const e of [-1, 1]) T(x + e * (w / 2 - 0.09), 1.98, z, 0.18, 0.77, 0.14, 'metal', body);
+          }
+          for (const x of [-10.45, -5.55]) { T(x, 0.86, z * 1.14, 1.6, 0.1, 0.42, 'metal', { tint: '#8d9296' }); T(x, 2.95, z, 1.6, 0.3, 0.14, 'metal', body); }
+          T(-8, 0.96, z * 0.78, 2.9, 0.44, 0.44, 'metal', { tint: '#b5622d' }); // seats
+        }
+        for (const x of [-12.2, -8, -3.8]) D(x, 0.96, 0, 0.05, 2.3, 0.05, 'metal', { tint: '#d9c14a' });
+        m.strip(-8 * k, 3.2, 0, 9, 0.04, 0.16, '#dff3ff', 2.2);
+      }
+      // step up out of the gap between the trains
+      m.s(0, 0, -1.62, 1.6, 0.48, 0.36, 'metal', { tint: '#8d9296' });
+      // pillars, kiosks, benches
+      for (const x of [-11, -5.5, 0, 5.5, 11]) { m.s(x, 0.96, -6.3, 0.7, 4.04, 0.7, 'subway'); m.sdecor(x, 0.96, -6.3, 0.78, 0.3, 0.78, 'metal', { tint: '#2b3335' }); }
+      m.s(-13.2, 0.96, -6.6, 0.35, 2.7, 2.2, 'metal', { tint: '#1f6f5c' });
+      m.s(-13.2, 0.96, 5.6, 0.35, 2.7, 3.2, 'metal', { tint: '#1f6f5c' });
+      m.s(-8.2, 0.96, -9.2, 0.5, 2.8, 3.6, 'subway');
+      m.s(2.6, 0.96, -8.9, 3.4, 2.5, 1.5, 'metal', { tint: '#3f5a63', nostand: true }); // newsstand
+      m.sdecor(2.6, 2.3, -8.1, 3.6, 0.3, 0.3, 'metal', { tint: '#c9a13a' });
+      m.s(-3.0, 0.96, -4.2, 2.4, 0.95, 0.6, 'wood');
+      m.s(7.9, 0.96, -4.4, 0.6, 2.4, 2.6, 'subway', { nostand: true });
+      m.s(5.9, 0.96, -9.4, 0.7, 1.1, 1.6, 'metal', { tint: '#b5622d' }); // vending machine, tipped
+      m.crate(-11.6, -9.6, 1.1, 0.96);
+      m.s(1.9, 0.96, -3.2, 0.3, 2.5, 2.4, 'metal', { tint: '#1f6f5c' }); // poster wall closes the long platform edge
+      m.sdecor(1.9, 1.5, -3.2, 0.36, 1.6, 1.9, 'subway', { tint: '#e0b04a' });
+      m.s(-6.7, 0.96, -5.3, 0.3, 2.5, 2.0, 'subway');
+      m.crate(-17.6, -8.8, 1.15); m.barrel(-18.6, 9.6, '#c9a13a');
+      for (const x of [-12, 0, 12]) for (const z of [-8.3, -3.4]) { m.strip(x, 4.94, z, 3.6, 0.06, 0.22, '#e6f4ff', 2.6); m.strip(-x, 4.94, -z, 3.6, 0.06, 0.22, '#e6f4ff', 2.6); }
+      m.strip(-17.6, 4.94, 0, 0.22, 0.06, 6, '#ffe6bd', 2.4); m.strip(17.6, 4.94, 0, 0.22, 0.06, 6, '#ffe6bd', 2.4);
+      for (const [x, z, c] of [[-12, -5.6, '#dcefff'], [0, -6.8, '#dcefff'], [-17.2, 1.5, '#ffe2b4']]) m.light(x, 4.3, z, c, 46);
+    },
+  },
+
+  ruins: {
+    name: 'Ruins',
+    blurb: 'Overgrown jungle temple. The flag stands on top of the altar, in full view of everyone.',
+    sky: { top: '#5f8fa6', horizon: '#e6e3bf', ground: '#3c4a2a', sun: '#fff0c4', clouds: 0.55 },
+    sun: { dir: [-0.42, 0.78, -0.46], color: '#ffe9b8', power: 4.2 },
+    hemi: ['#c4dcc4', '#6d6a48', 1.5],
+    fog: ['#bcc9a4', 24, 105], exposure: 0.95, backdrop: 'forest', dust: [0.42, 0.35, 0.25],
+    build(m) {
+      m.b(0, -1, 0, 42, 1, 24, 'dirt');
+      m.perimeter('stone', 4.4);
+      for (let x = -19; x <= 19; x += 2.6) for (const z of [-11.3, 11.3]) m.decor(x, 4.4, z, 1.5, 0.55, 0.75, 'stone');
+      // altar: every tier is a step, so you can run straight up
+      m.b(0, 0, 0, 9.4, 0.48, 7.4, 'stone', { tint: '#e0dcc6' });
+      m.b(0, 0.48, 0, 7, 0.48, 5.2, 'stone', { tint: '#e8e4cf' });
+      m.b(0, 0.96, 0, 4.6, 0.48, 3.4, 'stone', { tint: '#f0ecd8' });
+      for (const z of [-3.05, 3.05]) { m.s(-4.05, 0.48, z, 0.85, 2.9, 0.85, 'stone', { tint: '#ddd8c0' }); m.sdecor(-4.05, 3.38, z, 1.1, 0.28, 1.1, 'stone'); m.sdecor(-4.05, 0.48, z, 1.05, 0.25, 1.05, 'stone'); }
+      m.decor(0, 3.66, -3.05, 9.2, 0.42, 0.9, 'stone', { tint: '#ddd8c0' });
+      m.s(-1.95, 1.44, 0.55, 0.45, 0.95, 1.7, 'stone');
+      // outer ruins
+      m.s(-13.4, 0, 0, 0.8, 3.1, 7.4, 'stone');
+      m.s(-8.8, 0, -5.6, 0.8, 3.2, 4.6, 'stone');
+      m.sdecor(-8.8, 3.2, -6.6, 0.8, 0.5, 2.0, 'stone');
+      m.s(-9.4, 0, 3.6, 0.8, 2.6, 3.0, 'stone');
+      m.s(-1.6, 0, -8.6, 0.8, 2.7, 4.8, 'stone');
+      m.s(-6.2, 0, 7.2, 3.6, 1.1, 0.8, 'stone');
+      m.s(4.6, 0, -6.3, 3.2, 0.95, 0.9, 'stone', { tint: '#ddd8c0' }); // fallen column
+      m.s(-6.6, 0, 0, 0.7, 1.1, 2.6, 'stone');
+      m.s(-16.0, 0, -6.6, 1.4, 1.15, 1.4, 'stone');
+      m.s(-11.6, 0, 9.0, 1.3, 1.15, 1.3, 'stone');
+      m.crate(-15.8, 7.6, 1.15);
+      m.crate(8.0, -9.7, 1.1);
+      for (const [x, z, s] of [[-11.0, -9.4, 1.1], [-17.9, 4.6, 1.0], [-5.4, -9.9, 0.9], [-6.9, 4.9, 0.85]]) m.tree(x, z, s);
+      m.fern(-13.9, 4.3); m.fern(-9.5, -3.0); m.fern(-2.4, -6.0); m.fern(-19.3, -9.9); m.fern(-14.4, -10.3); m.fern(-7.4, -10.4); m.fern(1.5, -10.5); m.fern(9.2, -7.6); m.fern(-3.9, -4.1); m.fern(-19.4, 1.2); m.fern(-10.2, 5.3); m.fern(-4.6, 10.4);
+    },
+  },
 };
 
 // ---------------------------------------------------------------- mesh building
@@ -348,6 +504,131 @@ function skyMaterial(s, sunDir) {
   });
 }
 
+// ---------------------------------------------------------------- scenery
+
+function skyline(group, def) {
+  const cols = def.backdrop.map((c) => new THREE.Color(c));
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), facade(def.night), 90);
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < 90; i++) {
+    const a = rand(Math.PI * 2), r = rand(62, 170), w = rand(8, 20), d = rand(8, 20), h = rand(5, 12) + r * rand(0.02, 0.17);
+    Q.setFromAxisAngle(UP, a);
+    im.setMatrixAt(i, M.compose(new THREE.Vector3(Math.cos(a) * r, h / 2 - 1, Math.sin(a) * r), Q, new THREE.Vector3(w, h, d)));
+    im.setColorAt(i, cols[i % 2].clone().multiplyScalar(rand(0.75, 1.15)));
+  }
+  group.add(im);
+}
+
+// A clump of leaves drawn once, reused on every card of foliage
+let leafMat = null;
+function leaves() {
+  if (leafMat) return leafMat;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  for (let i = 0; i < 120; i++) {
+    const a = rand(6.283), r = Math.sqrt(rand(1)) * 100, l = rand(16, 34);
+    x.save();
+    x.translate(128 + Math.cos(a) * r, 128 + Math.sin(a) * r);
+    x.rotate(a + rand(-0.9, 0.9));
+    const v = rand(120, 235);
+    x.fillStyle = `rgb(${v * 0.78},${v},${v * 0.45})`;
+    x.beginPath(); x.moveTo(-l / 2, 0); x.quadraticCurveTo(0, -l * 0.34, l / 2, 0); x.quadraticCurveTo(0, l * 0.34, -l / 2, 0); x.fill();
+    x.strokeStyle = 'rgba(30,50,15,.4)'; x.beginPath(); x.moveTo(-l / 2, 0); x.lineTo(l / 2, 0); x.stroke();
+    x.restore();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  leafMat = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85 });
+  return leafMat;
+}
+
+// cards: [x, y, z, size, colour]; normals point up and out so clumps light like volumes
+function cards(group, list, shadow) {
+  if (!list.length) return;
+  const g = new THREE.PlaneGeometry(1, 1);
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([-0.35, 0.85, 0.4, 0.35, 0.85, 0.4, -0.35, 0.6, 0.7, 0.35, 0.6, 0.7], 3));
+  const im = new THREE.InstancedMesh(g, leaves(), list.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  list.forEach(([x, y, z, s, c], i) => {
+    im.setMatrixAt(i, M.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rand(-0.7, 0.7), rand(6.283), rand(-0.5, 0.5))), new THREE.Vector3(s, s, s)));
+    im.setColorAt(i, c);
+  });
+  im.castShadow = shadow;
+  im.receiveShadow = shadow;
+  group.add(im);
+}
+const GREENS = ['#5d7a35', '#46672e', '#7a8f3e', '#3b5a2c'].map((c) => new THREE.Color(c));
+const green = (k = 1) => GREENS[Math.floor(rand(4))].clone().multiplyScalar(rand(0.75, 1.2) * k);
+
+function trunks(group, list, shadow) {
+  if (!list.length) return;
+  const g = new THREE.CylinderGeometry(0.2, 0.34, 1, 12, 5);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 0.5, k = 1 + Math.sin(Math.atan2(p.getZ(i), p.getX(i)) * 5) * 0.13 * (1 - y) + (y < 0.05 ? 0.5 : 0); p.setX(i, p.getX(i) * k + Math.sin(y * 3) * 0.07); p.setZ(i, p.getZ(i) * k); }
+  g.computeVertexNormals();
+  const w = surface('wood').material.clone();
+  w.vertexColors = false; w.color.set('#8a765a');
+  const im = new THREE.InstancedMesh(g, w, list.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  list.forEach(([x, z, h, s], i) => im.setMatrixAt(i, M.compose(new THREE.Vector3(x, h / 2 - 0.05, z), q.setFromEuler(e.set(0, rand(6.28), 0)), new THREE.Vector3(s, h, s))));
+  im.castShadow = im.receiveShadow = shadow;
+  group.add(im);
+}
+
+function addPlants(group, trees, ferns) {
+  const c = [];
+  for (const t of trees) for (let i = 0; i < 70; i++) {
+    const a = rand(6.283), r = Math.sqrt(rand(1)) * 2.3 * t.s, y = 5.1 * t.s + rand(-0.8, 1.5) * (1 - r / 4);
+    c.push([t.x + Math.cos(a) * r, y, t.z + Math.sin(a) * r, rand(1, 1.7) * t.s, green(0.8 + (y - 4) * 0.14)]);
+  }
+  for (const [x, z] of ferns) for (let i = 0; i < 9; i++) c.push([x + rand(-0.45, 0.45), rand(0.12, 0.5), z + rand(-0.45, 0.45), rand(0.5, 0.95), green(0.95)]);
+  trunks(group, trees.map((t) => [t.x, t.z, 5 * t.s, t.s]), true);
+  cards(group, c, true);
+}
+
+function forest(group) {
+  const t = [], c = [];
+  for (let i = 0; i < 90; i++) {
+    const a = rand(6.283), r = rand(1, 1.0 + (i / 90) * 1.3), x = Math.cos(a) * (25.5 * r), z = Math.sin(a) * (17.5 * r), h = rand(6, 11), s = rand(1, 1.8);
+    t.push([x, z, h, s]);
+    for (let n = 0; n < 16; n++) c.push([x + rand(-3, 3), h + rand(-2.6, 2), z + rand(-3, 3), rand(3, 5), green(0.7 + r * 0.12)]);
+    for (let n = 0; n < 2; n++) c.push([x + rand(-2, 2), rand(1, 4.5), z + rand(-2, 2), rand(3, 4.5), green(0.6)]);
+  }
+  trunks(group, t, false);
+  cards(group, c, false);
+}
+
+function pines(group) {
+  const pos = [], nor = [], col = [], dark = new THREE.Color('#2c4038'), snow = new THREE.Color('#e4ebf0');
+  for (let k = 0; k < 5; k++) {
+    const g = new THREE.ConeGeometry(1.5 - k * 0.24, 1.9, 9, 1).toNonIndexed(), p = g.attributes.position, n = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) { const top = p.getY(i) > 0; pos.push(p.getX(i), p.getY(i) + 1.6 + k * 1.05, p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); const q = top ? snow : dark; col.push(q.r, q.g, q.b); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const im = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 170), M = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < 170; i++) { const a = rand(6.283), r = 1 + Math.pow(rand(1), 1.5) * 2.6, s = rand(1.1, 2.3); im.setMatrixAt(i, M.compose(new THREE.Vector3(Math.cos(a) * 27 * r, -1, Math.sin(a) * 19 * r), q.setFromAxisAngle(UP, rand(6)), new THREE.Vector3(s, s * rand(0.9, 1.3), s))); }
+  group.add(im);
+  const peaks = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 7, 1), new THREE.MeshStandardMaterial({ color: '#dfe7ee', roughness: 1, flatShading: true }), 22);
+  for (let i = 0; i < 22; i++) { const a = (i / 22) * 6.283 + rand(0.2), r = rand(120, 170), h = rand(24, 62), w = rand(36, 62); peaks.setMatrixAt(i, M.compose(new THREE.Vector3(Math.cos(a) * r, h / 2 - 3, Math.sin(a) * r), q.setFromAxisAngle(UP, rand(6)), new THREE.Vector3(w, h, w))); }
+  group.add(peaks);
+}
+
+function snowfall(group) {
+  const n = 1500, p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) p.set([rand(-22, 22), rand(0, 12), rand(-13, 13)], i * 3);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { t: { value: 0 } },
+    vertexShader: 'uniform float t; varying float a; void main(){ vec3 p=position; float s=fract(p.x*7.31+p.z*3.17); p.y=mod(p.y-t*(1.1+s*.9),12.); p.x+=sin(t*.7+s*40.)*.5+mod(t*.8,44.); p.x=mod(p.x+22.,44.)-22.; p.z+=cos(t*.5+s*30.)*.4; vec4 m=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; gl_PointSize=clamp((26.+s*26.)/-m.z,1.,9.); a=.85*smoothstep(.4,1.5,-m.z); }',
+    fragmentShader: 'varying float a; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(1.,1.,1.,a*(1.-smoothstep(.3,1.,d))); }',
+  });
+  const o = new THREE.Points(g, mat);
+  o.frustumCulled = false;
+  group.add(o);
+  return (time) => { mat.uniforms.t.value = time; };
+}
+
 // Builds a map into a fresh THREE.Group. Returns { world, group, ... }.
 export function buildMap(id, renderer) {
   const def = MAPS[id];
@@ -414,29 +695,32 @@ export function buildMap(id, renderer) {
 
   for (const l of m.lamps) {
     if (!l.power) continue;
+    if (!l.bare) {
     const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(l.color).multiplyScalar(5) }));
     bulb.position.set(l.x, l.y, l.z);
     group.add(bulb);
+    }
     const p = new THREE.PointLight(l.color, l.power, 16, 1.7);
     p.position.set(l.x * 0.97, l.y - 0.4, l.z * 0.93);
     group.add(p);
   }
 
-  // distant skyline
-  const bg = new THREE.BoxGeometry(1, 1, 1), cols = def.backdrop.map((c) => new THREE.Color(c));
-  const sky2 = new THREE.InstancedMesh(bg, facade(def.night), 90);
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < 90; i++) {
-    const a = rand(Math.PI * 2), r = rand(62, 170), w = rand(8, 20), d = rand(8, 20), h = rand(5, 12) + r * rand(0.02, 0.17);
-    Q.setFromAxisAngle(UP, a);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    sky2.setMatrixAt(i, M.compose(new THREE.Vector3(x, h / 2 - 1, z), Q, new THREE.Vector3(w, h, d)));
-    sky2.setColorAt(i, cols[i % 2].clone().multiplyScalar(rand(0.75, 1.15)));
+  for (const q of m.strips) {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(q.w, q.h, q.d), new THREE.MeshBasicMaterial({ color: new THREE.Color(q.color).multiplyScalar(q.power) }));
+    o.position.set(q.x, q.y, q.z);
+    group.add(o);
   }
-  group.add(sky2);
-  const plane = new THREE.Mesh(new THREE.CircleGeometry(260, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: def.sky.ground, roughness: 1 }));
-  plane.position.y = -1.05;
-  group.add(plane);
+  const anim = [];
+  addPlants(group, m.trees, m.ferns);
+  if (def.backdrop === 'forest') forest(group);
+  else if (def.backdrop === 'snow') pines(group);
+  else if (def.backdrop !== 'none') skyline(group, def);
+  if (def.snowfall) anim.push(snowfall(group));
+  if (def.backdrop !== 'none') {
+    const plane = new THREE.Mesh(new THREE.CircleGeometry(260, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: def.sky.ground, roughness: 1 }));
+    plane.position.y = -1.05;
+    group.add(plane);
+  }
 
   // sky dome, reflections, sun
   const sunDir = new THREE.Vector3(...def.sun.dir).normalize();
@@ -459,5 +743,5 @@ export function buildMap(id, renderer) {
   group.add(sun, sun.target);
   group.add(new THREE.HemisphereLight(def.hemi[0], def.hemi[1], def.hemi[2]));
 
-  return { id, def, world, group, env, sunDir, spawns: [[-18.2, -1.5], [-18.2, 1.5]] };
+  return { id, def, world, group, env, sunDir, anim, spawns: [[-18.2, -1.5], [-18.2, 1.5]] };
 }

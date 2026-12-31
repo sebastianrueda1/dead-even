@@ -17,15 +17,16 @@ const MAX_DT = 0.05;
 const STATES = ['idle', 'pre', 'live', 'ot', 'end', 'over'];
 const STANCES = ['stand', 'crouch', 'prone'];
 const BITS = ['sprint', 'jump', 'crouch', 'dive', 'stand', 'fire', 'ads', 'reload', 'melee', 'lethal', 'tactical'];
-const FROZEN = 1 << 15, HOLSTERED = 1 << 16;
+const FROZEN = 1 << 15, HOLSTERED = 1 << 16, TACTICAL = 1 << 17;
 const r3 = (v) => Math.round(v * 1e3) / 1e3, r4 = (v) => Math.round(v * 1e4) / 1e4, r5 = (v) => Math.round(v * 1e5) / 1e5;
 export const cleanName = (s) => String(s ?? '').replace(/[^\p{L}\p{N} ._()-]/gu, '').trim().slice(0, 14) || 'Player';
 
-const packInput = (i) => BITS.reduce((b, k, n) => b | (i[k] ? 1 << n : 0), 0) | ((Math.sign(i.fwd) + 1) << 11) | ((Math.sign(i.side) + 1) << 13);
+const packInput = (i) => BITS.reduce((b, k, n) => b | (i[k] ? 1 << n : 0), 0) | ((Math.sign(i.fwd) + 1) << 11) | ((Math.sign(i.side) + 1) << 13) | (i.tac ? TACTICAL : 0);
 const unpackInput = (b, swap, i) => {
   BITS.forEach((k, n) => { i[k] = !!(b & (1 << n)); });
   i.fwd = ((b >> 11) & 3) - 1;
   i.side = ((b >> 13) & 3) - 1;
+  i.tac = !!(b & TACTICAL);
   i.swap = swap;
 };
 
@@ -299,7 +300,7 @@ export class Host {
       k: 's', T: r4(G.time), e: m.epoch, m: [STATES.indexOf(m.state), r3(m.t), r3(m.clock), r3(m.capture), m.capTeam, m.contested ? 1 : 0],
       A: G.actors.map((a) => {
         const p = a.pos, v = a.vel, th = a.throwing;
-        const f = (a.alive ? 1 : 0) | (a.grounded ? 2 : 0) | (a.sprinting ? 4 : 0) | (a.slideT > 0 ? 8 : 0) | (a.diveT ? 16 : 0) | (a.mantle ? 32 : 0) | (th?.slot === 'lethal' ? 64 : 0);
+        const f = (a.alive ? 1 : 0) | (a.grounded ? 2 : 0) | (a.sprinting ? 4 : 0) | (a.slideT > 0 ? 8 : 0) | (a.diveT ? 16 : 0) | (a.mantle ? 32 : 0) | (th?.slot === 'lethal' ? 64 : 0) | (a.tacOn ? 128 : 0);
         return [a.id, r3(p.x), r3(p.y), r3(p.z), r3(v.x), r3(v.y), r3(v.z), r4(a.yaw), r4(a.pitch), f, STANCES.indexOf(a.stance), Math.ceil(a.health), r3(a.adsT), r3(a.sprintT), a.cur, r3(Math.max(0, a.reloadT)), r3(Math.max(0, a.meleeT)), th ? (th.rel < 0 ? -1 : r3(th.rel)) : -2, r3(a.height)];
       }),
       P: G.projectiles.map((q) => [q.id, q.type, r3(q.p.x), r3(q.p.y), r3(q.p.z), q.rest || q.stuck ? 1 : 0, r3(q.fuse)]),
@@ -318,7 +319,7 @@ export class Host {
     };
   }
 }
-const MOVE = ['grounded', 'stance', 'height', 'slideT', 'diveT', 'tac', 'airT', 'slideCd', 'jumpHeld', 'sprinting', 'sprintT'];
+const MOVE = ['grounded', 'stance', 'height', 'slideT', 'diveT', 'tac', 'airT', 'slideCd', 'jumpHeld', 'sprinting', 'sprintT', 'tacOn', 'tacT', 'slideBuf'];
 
 // ================================================================ CLIENT
 export class Client {
@@ -479,7 +480,7 @@ export class Client {
     ageSmokes(dt);
     dt = r5(Math.min(dt, MAX_DT));
     if (dt > 0 && a.alive && m.epoch && m.state !== 'over') {
-      if (a.brain) a.brain.think(dt, m.damageOn); else readInput();
+      if (a.brain) a.brain.think(dt, m.damageOn); else readInput(dt);
       a.yaw = r5(a.yaw); a.pitch = r5(a.pitch);
       const frozen = m.frozen, off = frozen || m.state === 'end';
       const c = {
@@ -530,7 +531,7 @@ export class Client {
       a.yaw = p[7] + angDiff(p[7], q[7]) * k;
       a.pitch = lerp(p[8], q[8], k);
       const f = q[9];
-      a.grounded = !!(f & 2); a.sprinting = !!(f & 4); a.slideT = f & 8 ? 0.3 : 0; a.diveT = f & 16 ? 0.2 : 0; a.mantle = f & 32 ? {} : null;
+      a.grounded = !!(f & 2); a.sprinting = !!(f & 4); a.tacT = clamp(a.tacT + (f & 128 ? dt : -dt) / 0.2, 0, 1); a.slideT = f & 8 ? 0.3 : 0; a.diveT = f & 16 ? 0.2 : 0; a.mantle = f & 32 ? {} : null;
       a.stance = STANCES[q[10]]; a.adsT = lerp(p[12], q[12], k); a.sprintT = lerp(p[13], q[13], k);
       a.cur = q[14]; a.reloadT = q[15]; a.meleeT = q[16]; a.height = q[18];
       a.throwing = q[17] < -1 ? null : { slot: f & 64 ? 'lethal' : 'tactical', type: a[f & 64 ? 'lethal' : 'tactical'].type, rel: q[17], t: 1 };

@@ -8,11 +8,11 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { G, clamp, shuffle } from './g.js';
 import { MAPS, buildMap } from './maps.js';
 import { Nav } from './nav.js';
-import { Actor, separate } from './actor.js';
+import { Actor, separate, TAC_MIN } from './actor.js';
 import { updateWeapon, updateProjectiles } from './combat.js';
 import { Brain, SKILL } from './bots.js';
 import { Match } from './match.js';
-import { Soldier } from './soldier.js';
+import { Soldier, buildSoldiers } from './soldier.js';
 import { FX } from './fx.js';
 import { Audio3D } from './audio.js';
 import { View } from './view.js';
@@ -97,7 +97,7 @@ function loadMap(id) {
   G.nav = new Nav(built.world);
   scene.add(built.group);
   scene.environment = built.env;
-  scene.environmentIntensity = built.def.night ? 0.7 : 0.55;
+  scene.environmentIntensity = built.def.night ? 0.7 : built.def.indoor ? 0.5 : 0.55;
   scene.fog = new THREE.Fog(...built.def.fog);
   renderer.toneMappingExposure = built.def.exposure;
   built.group.traverse((o) => { if (o.isDirectionalLight) o.castShadow = S.shadows; });
@@ -161,6 +161,7 @@ function toMenu() {
 
 // ---------------------------------------------------------------- input
 const keys = new Set(), once = {};
+let run = 0, still = 0, wasTac = false, runEpoch = 0; // run: 0 walk, 1 run, 2 tactical run
 let mouseL = false, mouseR = false;
 const locked = () => document.pointerLockElement === canvas;
 
@@ -206,6 +207,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   keys.add(e.code);
   switch (e.code) {
+    case 'ShiftLeft': case 'ShiftRight': pressRun(); break;
     case 'KeyC': case 'ControlLeft': once.crouch = true; break;
     case 'KeyX': case 'KeyZ': once.dive = true; break;
     case 'KeyR': once.reload = true; break;
@@ -218,16 +220,34 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Tab') G.hud.scoreboard(false); });
 addEventListener('beforeunload', (e) => { if (mode === 'game' && !DEBUG && G.match?.state !== 'over') e.preventDefault(); });
 
-function readInput() {
+// Shift: walk -> run -> tactical run -> walk
+function pressRun() {
+  const p = G.player;
+  if (!p?.alive) return;
+  if (run === 0) run = 1;
+  else if (run === 1) { if (p.tac >= TAC_MIN) run = 2; } // still catching breath: keep running
+  else run = 0;
+}
+
+function readInput(dt) {
   const p = G.player, i = p.input, k = (c) => (keys.has(c) ? 1 : 0);
   p.clearInput();
   i.fwd = k('KeyW') - k('KeyS'); i.side = k('KeyD') - k('KeyA');
-  i.sprint = S.autoSprint ? i.fwd > 0 && !k('ShiftLeft') : !!k('ShiftLeft');
   i.jump = !!k('Space');
   i.fire = mouseL; i.ads = mouseR;
   i.lethal = !!k('KeyG'); i.tactical = !!k('KeyQ');
   Object.assign(i, once);
   for (const q in once) delete once[q];
+
+  // running switches off when you stop, shoot, aim, or drop to the ground
+  still = i.fwd || i.side ? 0 : still + dt;
+  if (S.autoSprint && run === 0 && i.fwd > 0) run = 1;
+  if (still > 0.15 || i.fire || i.ads || i.dive || (i.crouch && !p.sprinting) || runEpoch !== G.match.epoch) run = 0;
+  if (run === 2 && wasTac && !p.tacOn && p.sprinting) run = 1; // out of breath
+  wasTac = p.tacOn;
+  runEpoch = G.match.epoch;
+  i.sprint = run > 0;
+  i.tac = run === 2;
 }
 
 // ---------------------------------------------------------------- simulation
@@ -241,7 +261,7 @@ function tick(dt) {
     if (a.net && !a.brain) { G.online.runRemote(a, dt); continue; }
     if (!a.alive) continue;
     if (a.brain) a.brain.think(dt, m.damageOn);
-    else readInput();
+    else readInput(dt);
     a.move(dt, m.frozen);
     if (!a.alive) continue;
     const act = () => updateWeapon(a, dt, m.frozen || m.state === 'end');
@@ -272,13 +292,14 @@ function present(dt) {
   } else {
     menuA += dt * 0.045;
     view.holder.visible = view.flash.visible = false;
-    camera.position.set(Math.cos(menuA) * 17.5, 6.6, Math.sin(menuA) * 9.4);
+    camera.position.set(Math.cos(menuA) * 17.5, built.def.indoor ? 4.2 : 6.6, Math.sin(menuA) * 9.4);
     camera.lookAt(Math.cos(menuA + 2.6) * 4, 0.8, Math.sin(menuA + 2.6) * 3);
     camera.fov = 58;
     camera.updateProjectionMatrix();
     G.fx.update(dt, camera, canvas.height);
     grade.uniforms.dead.value = 0;
   }
+  for (const f of built.anim) f(performance.now() / 1000);
   grade.uniforms.time.value = (performance.now() % 1000) / 1000;
   composer.render(dt);
 }
@@ -362,13 +383,13 @@ function settingsPanel(back) {
   row('Field of view', 'fov', 80, 120, 1);
   row('Volume', 'volume', 0, 1, 0.05, (v) => Math.round(v * 100) + '%');
   row('Render scale', 'scale', 50, 100, 5, (v) => v + '%');
-  chk('Shadows', 'shadows'); chk('Always sprint (Shift walks)', 'autoSprint'); chk('Invert mouse', 'invert');
+  chk('Shadows', 'shadows'); chk('Always run (Shift for tactical run)', 'autoSprint'); chk('Invert mouse', 'invert');
   openPanel('Settings', box, [['Done', back, true]]);
 }
 
 function keysPanel(back) {
-  const K = [['Move', 'W A S D'], ['Sprint, any direction', 'Shift'], ['Jump / climb', 'Space'], ['Crouch', 'C'], ['Slide', 'C while sprinting'], ['Dive to prone', 'X while sprinting'], ['Go prone', 'X'], ['Fire', 'Left mouse'], ['Aim', 'Right mouse'], ['Reload', 'R'], ['Swap weapon', '1, 2 or wheel'], ['Lethal', 'G'], ['Tactical', 'Q'], ['Melee', 'V or F'], ['Scoreboard', 'Tab'], ['Pause', 'Esc']];
-  openPanel('Controls', `<div class="keys">${K.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}</div><p class="note">Jump out of a slide to keep your speed. Hold Space against a ledge to climb it. If time runs out, a flag appears in the middle: hold it for three seconds to win.</p>`, [['Done', back, true]]);
+  const K = [['Move', 'W A S D'], ['Run on / off', 'Shift'], ['Tactical run', 'Shift again'], ['Jump / climb', 'Space'], ['Crouch', 'C'], ['Slide', 'C while running'], ['Dive to prone', 'X while running'], ['Go prone', 'X'], ['Fire', 'Left mouse'], ['Aim', 'Right mouse'], ['Reload', 'R'], ['Swap weapon', '1, 2 or wheel'], ['Lethal', 'G'], ['Tactical', 'Q'], ['Melee', 'V or F'], ['Scoreboard', 'Tab'], ['Pause', 'Esc']];
+  openPanel('Controls', `<div class="keys">${K.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}</div><p class="note">Tactical run is your fastest speed. It lasts about three seconds, then you drop back to a normal run while it recharges. A slide from a tactical run goes further. Jump out of a slide to keep your speed. Hold Space against a ledge to climb it. If time runs out, a flag appears in the middle: hold it for three seconds to win.</p>`, [['Done', back, true]]);
 }
 
 G.hud.onOver = (m, html) => {
@@ -417,9 +438,11 @@ $('#openkeys').onclick = () => keysPanel(closePanel);
 $('#blurb').textContent = MAPS[S.map].blurb;
 resize();
 loadMap(S.map);
-$('#play').disabled = false;
+requestAnimationFrame(frame);
+// sculpt the soldiers piece by piece so the page stays responsive
+for (const part of buildSoldiers()) if (part) await new Promise((ok) => setTimeout(ok));
+$('#play').disabled = $('#friends').disabled = false;
 $('#play').textContent = 'Play';
 if (new URLSearchParams(location.search).has('join')) lobby.start();
-requestAnimationFrame(frame);
 
 if (DEBUG) window.DE = { G, S, THREE, tick, present, startMatch, toMenu, lobby, advance, loadMap, renderer, composer, scene, camera, view, once, keys, manual: false, autoplay: false, mouse: (l, r) => { mouseL = l; mouseR = r; } };

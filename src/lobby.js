@@ -108,7 +108,7 @@ export class Lobby {
         return b;
       }));
     const opts = (items, key) => {
-      const box = el('div', { className: 'opts' });
+      const box = el('div', { className: 'opts' + (key === 'map' ? ' maps' : '') });
       for (const [id, label] of items) {
         const b = el('button', { textContent: label, disabled: !host });
         b.setAttribute('role', 'radio');

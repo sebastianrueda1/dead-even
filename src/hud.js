@@ -4,6 +4,7 @@ import { G, DEG, clamp, damp, dirFrom, myTeam } from './g.js';
 import { WEAPONS, GEAR } from './weapons.js';
 import { spreadOf } from './combat.js';
 import { CAPTURE_TIME } from './match.js';
+import { TAC_TIME, TAC_MIN } from './actor.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
@@ -150,6 +151,12 @@ export class HUD {
     s(ge, 'text', GEAR[p.lethal.type].name); s(ge, 'cls', p.lethal.count ? '' : 'used');
     s(gt, 'text', GEAR[p.tactical.type].name); s(gt, 'cls', p.tactical.count ? '' : 'used');
     for (const q of [hb, gun]) s(q, 'opacity', p.alive ? 1 : 0);
+
+    const rn = $('#run');
+    s(rn, 'opacity', p.alive && (p.sprinting || p.tac < TAC_TIME) ? 1 : 0);
+    s(rn, 'cls', p.tacOn ? 'on' : p.tac < TAC_MIN ? 'wait' : '');
+    s($('span', rn), 'text', p.tacOn ? 'Tactical run' : p.sprinting ? 'Running' : '');
+    s($('i', rn), 'transform', `scaleX(${(p.tac / TAC_TIME).toFixed(3)})`);
 
     // crosshair
     const cross = $('#cross'), show = p.alive && p.adsT < 0.55 && p.sprintT < 0.6 && !p.mantle;

@@ -1,83 +1,61 @@
-// Third-person soldier: a joint skeleton solved each frame with IK, plus a verlet ragdoll on death.
+// Third-person soldier: a joint skeleton solved each frame with IK drives a skinned, sculpted
+// body, plus a verlet ragdoll on death.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { G, clamp, damp, lerp, smooth, rand, myTeam } from './g.js';
-import { makeGun, makeGear } from './guns.js';
-import { camoTexture } from './textures.js';
+import { makeGun } from './guns.js';
+import { sculptMaterial } from './sculpt.js';
+import { BONES, BIND, ARM_DIR, GLOVE, clothMesh, gearMesh, bootMesh, headMesh } from './body.js';
+import { handGeo } from './view.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const UP = V(0, 1, 0);
-const t1 = V(), t2 = V(), t3 = V(), M4 = new THREE.Matrix4(), Q1 = new THREE.Quaternion();
+const t1 = V(), t2 = V(), t3 = V(), M4 = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), E1 = new THREE.Euler();
+const DOWN = V(0, -1, 0), BACK = V(0, 0, 1);
+const L = { ua: 0.27, fa: 0.235, th: 0.43, sh: 0.43 };
+const WRIST = { L: V(-0.018, 0, 0.06), R: V(0.018, 0, 0.06) }; // from palm to wrist
+const armDir = { L: V(...ARM_DIR.L), R: V(...ARM_DIR.R) };
 
-let kits = null;
-function materials() {
-  if (kits) return kits;
-  const mk = (map, color, rough = 0.9) => new THREE.MeshStandardMaterial({ map, color, roughness: rough });
-  const A = camoTexture('#5d6b74', '#3f4b55', '#7c8a90'), B = camoTexture('#8a7350', '#5d4a34', '#a08a62');
-  return (kits = [
-    { cloth: mk(A, '#ffffff'), vest: mk(null, '#2b343b', 0.85), gear: mk(null, '#1d2328', 0.7), skin: mk(null, '#b98463', 0.7), glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 1.5, 2.2) }) },
-    { cloth: mk(B, '#ffffff'), vest: mk(null, '#4a3a27', 0.85), gear: mk(null, '#2a221a', 0.7), skin: mk(null, '#c99a78', 0.7), glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.5, 0.2) }) },
-  ]);
+let mats = null, hands = null;
+const inverse = (p) => new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2]);
+
+// Sculpting takes a moment, so the menu does it one piece at a time in the background
+export function* buildSoldiers() {
+  for (const team of [0, 1]) {
+    yield clothMesh(team);
+    yield bootMesh(team);
+    yield gearMesh(team);
+    for (const look of [0, 1]) yield headMesh(team, look);
+  }
 }
-
-const flat = (g) => (g.index ? g.toNonIndexed() : g);
-const rb = (w, h, d, x = 0, y = 0, z = 0, r = 0.02) => {
-  const g = flat(new RoundedBoxGeometry(w, h, d, 2, r));
-  g.translate(x, y, z);
-  return g;
-};
-const sph = (r, x, y, z, sx = 1, sy = 1, sz = 1, o = []) => {
-  const g = new THREE.SphereGeometry(r, 18, 14, ...o).toNonIndexed();
-  g.scale(sx, sy, sz);
-  g.translate(x, y, z);
-  return g;
-};
-// tapered limb of unit length centred on the origin, along +y
-const limb = (r0, r1, len) => {
-  const pts = [];
-  for (let i = 0; i <= 5; i++) { const a = (i / 5) * Math.PI / 2; pts.push(new THREE.Vector2(Math.sin(a) * r0, -len / 2 - Math.cos(a) * r0 * 0.7)); }
-  for (let i = 0; i <= 5; i++) { const a = (i / 5) * Math.PI / 2; pts.push(new THREE.Vector2(Math.cos(a) * r1, len / 2 + Math.sin(a) * r1 * 0.7)); }
-  return new THREE.LatheGeometry(pts, 12);
-};
-const L = { ua: 0.27, fa: 0.25, th: 0.43, sh: 0.43 };
 
 export class Soldier {
   constructor(actor, scene) {
     this.a = actor;
     this.root = new THREE.Group();
     scene.add(this.root);
-    const m = materials()[actor.team === myTeam() ? 0 : 1];
-    const mesh = (geos, mat) => {
-      const o = new THREE.Mesh(geos.length > 1 ? mergeGeometries(geos) : geos[0], mat);
-      o.castShadow = o.receiveShadow = true;
-      o.frustumCulled = false;
-      return o;
+    const team = actor.team === myTeam() ? 0 : 1, look = actor.id % 2;
+    mats ||= {
+      body: sculptMaterial(),
+      glove: GLOVE.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.85 })),
+      glow: ['#59c8ff', '#ff5a2e'].map((c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.6) })),
     };
-    const part = (...ms) => { const g = new THREE.Group(); ms.forEach((o) => g.add(o)); this.root.add(g); return g; };
+    hands ||= { L: handGeo(-1), R: handGeo(1) };
+    const add = (o, to = this.root) => { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; to.add(o); return o; };
 
-    this.head = part(
-      mesh([sph(0.098, 0, 0.01, -0.005, 0.92, 1.12, 1), rb(0.05, 0.05, 0.03, 0, -0.045, -0.085)], m.skin),
-      mesh([sph(0.128, 0, 0.045, 0.008, 0.98, 1, 1.1, [0, 6.283, 0, 1.75]), rb(0.2, 0.02, 0.06, 0, 0.05, -0.12, 0.008), rb(0.05, 0.045, 0.02, 0, 0.095, -0.125, 0.006), rb(0.035, 0.08, 0.07, 0.115, -0.01, 0.01, 0.01), rb(0.035, 0.08, 0.07, -0.115, -0.01, 0.01, 0.01)], m.vest),
-      mesh([rb(0.17, 0.055, 0.045, 0, 0.008, -0.088, 0.018), sph(0.09, 0, -0.06, 0.012, 1, 0.8, 1)], m.gear),
-    );
-    // torso: origin at the hip, +y towards the neck, unit height 0.5
-    this.torso = part(
-      mesh([rb(0.35, 0.3, 0.21, 0, 0.35, 0, 0.07), rb(0.3, 0.26, 0.19, 0, 0.13, 0, 0.06), sph(0.075, 0, 0.51, 0, 1.1, 1, 1)], m.cloth),
-      mesh([rb(0.31, 0.3, 0.265, 0, 0.31, 0, 0.04), rb(0.07, 0.1, 0.24, 0.11, 0.47, 0, 0.02), rb(0.07, 0.1, 0.24, -0.11, 0.47, 0, 0.02), rb(0.3, 0.07, 0.23, 0, 0.03, 0, 0.02)], m.vest),
-      mesh([rb(0.075, 0.12, 0.045, -0.09, 0.24, -0.145, 0.01), rb(0.075, 0.12, 0.045, 0, 0.24, -0.15, 0.01), rb(0.075, 0.12, 0.045, 0.09, 0.24, -0.145, 0.01), rb(0.055, 0.12, 0.05, 0.12, 0.42, 0.14, 0.01), rb(0.22, 0.25, 0.1, 0, 0.3, 0.17, 0.03), rb(0.06, 0.09, 0.09, 0.17, 0.02, 0, 0.015), rb(0.06, 0.09, 0.09, -0.17, 0.02, 0, 0.015)], m.gear),
-      mesh([rb(0.012, 0.06, 0.03, 0.176, 0.42, -0.02, 0.004), rb(0.012, 0.06, 0.03, -0.176, 0.42, -0.02, 0.004), rb(0.09, 0.018, 0.012, 0, 0.4, 0.222, 0.004)], m.glow),
-    );
-    const mkLimb = (r0, r1, l, mat, extra) => part(mesh([limb(r0, r1, l)], mat), ...(extra ? [extra] : []));
-    this.L = {};
-    for (const s of ['L', 'R']) {
-      this.L['ua' + s] = mkLimb(0.052, 0.066, L.ua, m.cloth);
-      this.L['fa' + s] = mkLimb(0.036, 0.05, L.fa, m.cloth, mesh([rb(0.07, 0.1, 0.085, 0, 0.11, 0, 0.03)], m.gear));
-      this.L['th' + s] = mkLimb(0.064, 0.09, L.th, m.cloth);
-      this.L['sh' + s] = mkLimb(0.045, 0.066, L.sh, m.cloth, mesh([rb(0.105, 0.14, 0.07, 0, 0.2, -0.045, 0.03)], m.gear));
-      this.L['ha' + s] = part(mesh([rb(0.065, 0.085, 0.075, 0, 0, 0, 0.022)], m.gear));
-      this.L['ft' + s] = part(mesh([rb(0.1, 0.085, 0.25, 0, -0.008, -0.055, 0.03), rb(0.09, 0.12, 0.1, 0, 0.06, 0.01, 0.03)], m.gear));
-    }
+    this.B = {};
+    for (const b of BONES) this.root.add((this.B[b] = new THREE.Bone()));
+    this.headBone = new THREE.Bone();
+    this.root.add(this.headBone);
+    this.root.updateMatrixWorld(true);
+    const skin = (geo, bones, inv) => { const m = add(new THREE.SkinnedMesh(geo, mats.body)); m.bind(new THREE.Skeleton(bones, inv), new THREE.Matrix4()); return m; };
+    const body = BONES.map((b) => this.B[b]), inv = BONES.map((b) => inverse(BIND[b]));
+    skin(clothMesh(team), body, inv);
+    skin(gearMesh(team), body, inv);
+    skin(headMesh(team, look), [this.headBone, this.B.chest], [new THREE.Matrix4(), inverse([0, -0.21, 0])]);
+    this.boot = { L: add(new THREE.Mesh(bootMesh(team), mats.body)), R: add(new THREE.Mesh(bootMesh(team), mats.body)) };
+    this.hand = { L: add(new THREE.Mesh(hands.L, mats.glove[team])), R: add(new THREE.Mesh(hands.R, mats.glove[team])) };
+    this.handQ = { L: new THREE.Quaternion(), R: new THREE.Quaternion() };
+    const tag = add(new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.014, 0.006), mats.glow[team]), this.B.chest);
+    tag.position.set(0.01, -0.125, 0.2245);
     this.gunSlot = new THREE.Group();
     this.root.add(this.gunSlot);
     this.guns = {};
@@ -163,12 +141,18 @@ export class Soldier {
     const rl = a.reloadT > 0 ? smooth(0, 0.25, a.reloadT) : 0;
     const px = lerp(pistol ? 0.04 : 0.1, 0.02, a.adsT), pl = pistol ? 0.46 : 0.27;
     const cp = Math.cos(a.pitch), spi = Math.sin(a.pitch);
-    const drop = lerp(0.1, 0.02, a.adsT) + down * 0.16;
+    const tac = a.tacT * down; // tactical run: gun held upright beside the shoulder
+    const drop = lerp(0.1, 0.02, a.adsT) + down * 0.16 - tac * 0.05;
     this.gunSlot.position.set(J.neck.x + px, J.neck.y - drop + spi * pl, J.neck.z - 0.02 - cp * pl + this.kick * 0.035);
-    this.gunSlot.rotation.set(a.pitch - down * 0.55 - rl * 0.35, down * 0.75 + rl * 0.25, rl * 0.35, 'YXZ');
+    this.gunSlot.position.z += tac * 0.1;
+    this.gunSlot.rotation.set(a.pitch * (1 - tac) - down * 0.55 + tac * 1.55 - rl * 0.35, down * 0.75 - tac * 0.45 + rl * 0.25, rl * 0.35, 'YXZ');
     this.gunSlot.updateMatrix();
-    J.haR.set(...this.gun.grip).applyMatrix4(this.gunSlot.matrix);
-    J.haL.set(...this.gun.fore).applyMatrix4(this.gunSlot.matrix);
+    // palms sit on the gun; the arms are solved to the wrists behind them
+    const under = !pistol && !this.gun.vert;
+    this.holdQ('R', 0.28, 0.1, -0.06);
+    if (pistol) this.holdQ('L', 0.25, -0.35, 0.15); else if (under) this.holdQ('L', 0.1, -0.2, 1.25); else this.holdQ('L', 0.15, -0.12, 0.1);
+    for (const [k, p] of [['R', this.gun.grip], ['L', this.gun.fore]]) J['ha' + k].set(...p).applyMatrix4(this.gunSlot.matrix).add(t1.copy(WRIST[k]).applyQuaternion(this.handQ[k]));
+    this.freeHand = rl > 0.3 || !!a.throwing || a.meleeT > 0.2;
     if (rl > 0.05) { t1.set(...this.gun.magPos).applyMatrix4(this.gunSlot.matrix); t1.y -= 0.06 + 0.08 * Math.sin(a.reloadT * 6); J.haL.lerp(t1, rl); }
     if (a.throwing) {
       const r = a.throwing.rel < 0 ? 0 : smooth(0, 0.16, a.throwing.rel);
@@ -193,10 +177,13 @@ export class Soldier {
     this.draw(a.pitch);
   }
 
-  place(o, a, b) { // stretch a limb group from a to b
-    t1.subVectors(b, a);
-    o.position.addVectors(a, b).multiplyScalar(0.5);
-    o.quaternion.setFromUnitVectors(UP, t1.normalize());
+  holdQ(k, x, y, z) { this.handQ[k].copy(this.gunSlot.quaternion).multiply(Q1.setFromEuler(E1.set(x, y, z, 'XYZ'))); }
+
+  // Point a limb bone from a to b, swinging the least amount from its parent
+  limb(bone, a, b, parent, dir) {
+    bone.position.copy(a);
+    t1.subVectors(b, a).normalize().applyQuaternion(Q2.copy(parent).invert());
+    bone.quaternion.copy(parent).multiply(Q1.setFromUnitVectors(dir, t1));
   }
 
   // orient a group with its +y along `up` and -z as close as possible to `fwd`
@@ -209,25 +196,29 @@ export class Soldier {
   }
 
   draw(pitch) {
-    const J = this.J, P = this.L;
-    const up = V().subVectors(J.neck, J.hip), right = V().subVectors(J.shR, J.shL), fwd = V().crossVectors(up, right).normalize();
-    this.torso.position.copy(J.hip);
-    this.orient(this.torso, up, fwd);
-    this.torso.scale.y = clamp(up.length() / 0.5, 0.8, 1.1);
-    this.head.position.copy(J.head);
-    if (pitch !== null) this.head.rotation.set(pitch * 0.8, 0, 0);
-    else this.orient(this.head, V().subVectors(J.head, J.neck), fwd);
+    const J = this.J, B = this.B;
+    const up = V().subVectors(J.neck, J.hip).normalize(), right = V().subVectors(J.shR, J.shL), fwd = V().crossVectors(up, right).normalize();
+    B.chest.position.copy(J.neck);
+    this.orient(B.chest, up, fwd);
+    // the pelvis tilts partway towards the legs, so the waist bends
+    const legs = V().copy(J.hip).multiplyScalar(2).sub(J.knL).sub(J.knR).normalize();
+    B.pelvis.position.copy(J.hip);
+    this.orient(B.pelvis, V().copy(up).multiplyScalar(0.72).addScaledVector(legs, 0.28), fwd);
+    this.headBone.position.copy(J.head);
+    if (pitch !== null) this.headBone.rotation.set(pitch * 0.8, 0, 0);
+    else this.orient(this.headBone, V().subVectors(J.head, J.neck), fwd);
     for (const s of ['L', 'R']) {
-      this.place(P['ua' + s], J['el' + s], J['sh' + s]);
-      this.place(P['fa' + s], J['ha' + s], J['el' + s]);
-      this.place(P['th' + s], J['kn' + s], J['hp' + s]);
-      this.place(P['sh' + s], J['ft' + s], J['kn' + s]);
-      P['ha' + s].position.copy(J['ha' + s]);
-      P['ha' + s].quaternion.copy(P['fa' + s].quaternion);
-      const f = P['ft' + s];
-      f.position.copy(J['ft' + s]);
-      if (pitch !== null) f.rotation.set(-clamp((J['ft' + s].y - 0.1) * 2, 0, 0.8) - this.a.w.prone * 1.2 + this.a.w.slide * 0.7, 0, 0);
-      else this.orient(f, V().subVectors(J['kn' + s], J['ft' + s]), fwd);
+      const ua = B['ua' + s], fa = B['fa' + s], th = B['th' + s], sh = B['sh' + s], hand = this.hand[s], boot = this.boot[s];
+      this.limb(ua, J['sh' + s], J['el' + s], B.chest.quaternion, armDir[s]);
+      this.limb(fa, J['el' + s], J['ha' + s], ua.quaternion, armDir[s]);
+      this.limb(th, J['hp' + s], J['kn' + s], B.pelvis.quaternion, DOWN);
+      this.limb(sh, J['kn' + s], J['ft' + s], th.quaternion, DOWN);
+      if (pitch !== null && !(s === 'L' && this.freeHand)) hand.quaternion.copy(this.handQ[s]);
+      else hand.quaternion.copy(fa.quaternion).multiply(Q1.setFromUnitVectors(BACK, t1.copy(armDir[s]).negate()));
+      hand.position.copy(J['ha' + s]).sub(t1.copy(WRIST[s]).applyQuaternion(hand.quaternion));
+      boot.position.copy(J['ft' + s]);
+      if (pitch !== null) boot.rotation.set(-clamp((J['ft' + s].y - 0.1) * 2, 0, 0.8) - this.a.w.prone * 1.2 + this.a.w.slide * 0.7, 0, 0);
+      else this.orient(boot, V().subVectors(J['kn' + s], J['ft' + s]), fwd);
     }
   }
 
@@ -317,4 +308,3 @@ export class Soldier {
     this.gunSlot.quaternion.copy(g.q);
   }
 }
-export { makeGear };
