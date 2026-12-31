@@ -257,7 +257,7 @@ let last = performance.now(), menuA = 0.6;
 const fwd = new THREE.Vector3(), up = new THREE.Vector3();
 
 function present(dt) {
-  if (mode === 'game') {
+  if (mode === 'game' && G.match.epoch) { // a friend's copy waits for the host's first round
     for (const a of G.actors) {
       a.rig.update(dt);
       a.rig.visible = a.alive ? !a.isPlayer : !!a.rig.rag;
