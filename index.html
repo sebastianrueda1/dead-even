@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dead Even</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%2314181a'/><path d='M6 11h20M6 21h20' stroke='%23e9e4d6' stroke-width='4'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body class="menu">
+<canvas id="c"></canvas>
+
+<div id="hud" aria-hidden="true">
+  <div id="scope"></div>
+  <div id="vignette"></div>
+  <div id="flash"></div>
+  <div id="dmg"></div>
+
+  <div id="top">
+    <div class="side ally"><div class="names"></div><div class="tb"><i></i></div><b class="thp"></b></div>
+    <b class="score ally">0</b>
+    <div id="clock"><span>0:40</span><small>ROUND 1</small></div>
+    <b class="score enemy">0</b>
+    <div class="side enemy"><b class="thp"></b><div class="tb"><i></i></div><div class="names"></div></div>
+  </div>
+
+  <div id="feed"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><u></u></div>
+  <svg id="hit" viewBox="-20 -20 40 40"><path d="M-13-13L-6-6M13-13L6-6M-13 13L-6 6M13 13L6 6"/></svg>
+  <div id="pops"></div>
+  <div id="prompt"></div>
+
+  <div id="cap"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34"/><circle class="p" cx="40" cy="40" r="34" pathLength="100"/></svg><span></span></div>
+  <div id="flagmark"><i></i><span></span></div>
+  <div id="mate"><span></span><i></i></div>
+
+  <div id="hp"><b>100</b><div class="bar"><i></i><i class="lag"></i></div><small>NO REGEN</small></div>
+  <div id="gun">
+    <div class="gear"><span data-k="G"></span><span data-k="Q"></span></div>
+    <img alt="">
+    <div class="ammo"><b>30</b><span>60</span></div>
+    <small></small>
+  </div>
+
+  <div id="banner"><h2></h2><p></p></div>
+  <div id="kit"></div>
+  <div id="spec"></div>
+  <div id="net"></div>
+  <div id="board"></div>
+</div>
+
+<main id="menu">
+  <header>
+    <h1>Dead<br>Even</h1>
+    <p>Two against two. Same guns, no healing, forty seconds a round. First to six.</p>
+  </header>
+  <section>
+    <h3>Map</h3>
+    <div class="opts maps" id="maps" role="radiogroup" aria-label="Map"></div>
+    <p class="blurb" id="blurb"></p>
+    <h3>Enemy skill</h3>
+    <div class="opts" id="skills" role="radiogroup" aria-label="Enemy skill"></div>
+    <button id="play" class="go" disabled>Loading</button>
+    <div class="row"><button id="friends">Play with friends</button></div>
+    <div class="row"><button id="openset">Settings</button><button id="openkeys">Controls</button></div>
+  </section>
+</main>
+
+<div id="panel" class="sheet" hidden>
+  <div>
+    <h2></h2>
+    <div class="body"></div>
+    <div class="row acts"></div>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
